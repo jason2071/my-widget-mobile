@@ -362,7 +362,8 @@ class CalendarActivity : Activity() {
             when {
                 isToday -> AppColors.accentText
                 !cell.inMonth -> Color.argb(0x55, 0x16, 0x20, 0x3A)
-                cell.isWeekend || binding.hasHoliday -> AppColors.weekend
+                binding.hasHoliday -> AppColors.holidayText
+                cell.isWeekend -> AppColors.weekend
                 else -> AppColors.text
             }
         )

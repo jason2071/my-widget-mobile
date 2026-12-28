@@ -611,9 +611,9 @@ class ActivitySmokeTest {
         val decor = activity.window.decorView
 
         assertTrue(collectTexts(decor).contains(CalendarMath.title(ym)))
-        // holiday weekday number is red (like weekend) and bold; normal weekday keeps the text color
+        // holiday weekday number uses the teal holiday colour (distinct from weekends) and is bold
         val holidayNum = cellNumber(findViewByTag(decor, LocalDate.of(2026, 4, 13))!!)
-        assertEquals(AppColors.weekend, holidayNum.currentTextColor)
+        assertEquals(AppColors.holidayText, holidayNum.currentTextColor)
         assertTrue(holidayNum.typeface.isBold)
         val normalNum = cellNumber(findViewByTag(decor, LocalDate.of(2026, 4, 1))!!)
         assertEquals(AppColors.text, normalNum.currentTextColor)
@@ -670,7 +670,7 @@ class ActivitySmokeTest {
     }
 
     @Test
-    fun widgetColorsHolidayDatesRed() {
+    fun widgetColorsHolidayDatesTeal() {
         val shown = YearMonth.of(2026, 4)
         val rv = MonthCalendarWidget.buildViews(ctx, Themes.dark, 5, shown, YearMonth.now())
         val view = rv.apply(ctx, FrameLayout(ctx))
@@ -680,7 +680,14 @@ class ActivitySmokeTest {
             ctx.resources.getIdentifier("day_$holidayIdx", "id", ctx.packageName)
         )
         assertNotNull(holidayCell)
-        assertEquals(Themes.dark.weekend, holidayCell.currentTextColor)
+        assertEquals(Themes.dark.holiday, holidayCell.currentTextColor)
+        // weekends keep their own coral colour
+        val weekendIdx = month.cells.indexOfFirst { it.date == LocalDate.of(2026, 4, 4) }
+        val weekendCell = view.findViewById<TextView>(
+            ctx.resources.getIdentifier("day_$weekendIdx", "id", ctx.packageName)
+        )
+        assertNotNull(weekendCell)
+        assertEquals(Themes.dark.weekend, weekendCell.currentTextColor)
         val plainIdx = month.cells.indexOfFirst { it.date == LocalDate.of(2026, 4, 1) }
         val plainCell = view.findViewById<TextView>(
             ctx.resources.getIdentifier("day_$plainIdx", "id", ctx.packageName)

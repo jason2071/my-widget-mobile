@@ -143,7 +143,11 @@ class MonthCalendarWidget : AppWidgetProvider() {
                 val cell = month.cells[i]
                 rv.setTextViewText(id, cell.day.toString())
                 val isHoliday = cell.inMonth && holidays.containsKey(cell.date)
-                val base = if (cell.isWeekend || isHoliday) theme.weekend else theme.textPrimary
+                val base = when {
+                    isHoliday -> theme.holiday
+                    cell.isWeekend -> theme.weekend
+                    else -> theme.textPrimary
+                }
                 val color = if (cell.inMonth) base else theme.faded(base, 0x52)
                 when {
                     cell.isToday -> {
