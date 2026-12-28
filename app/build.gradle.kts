@@ -63,6 +63,11 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         "robolectric.dependency.dir",
         layout.buildDirectory.dir("robolectric-deps").get().asFile.absolutePath
     )
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStackTraces = false
+    }
 }
 
 // Builds the debug APK and copies it to the project root as MyWidgets-v<versionName>.apk
