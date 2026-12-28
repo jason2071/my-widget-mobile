@@ -36,7 +36,7 @@ object Themes {
         textSecondary = 0xD9FFFFFF.toInt(),
         textTertiary = 0x99FFFFFF.toInt(),
         weekend = 0xFFFF9E8A.toInt(),
-        holiday = 0xFF5CE0D0.toInt(),
+        holiday = 0xFF5CC0FF.toInt(),
         accent = 0xFFFFC46B.toInt(),
         todayText = 0xFF20140A.toInt(),
         cloudTop = 0xFFF4F8FF.toInt(),
@@ -61,7 +61,7 @@ object Themes {
         textSecondary = 0xB016203A.toInt(),
         textTertiary = 0x8016203A.toInt(),
         weekend = 0xFFE05948.toInt(),
-        holiday = 0xFF0E9E96.toInt(),
+        holiday = 0xFF1B7FE0.toInt(),
         accent = 0xFFD97A1E.toInt(),
         todayText = 0xFF20140A.toInt(),
         cloudTop = 0xFFFFFFFF.toInt(),
@@ -102,7 +102,7 @@ object AppColors {
     val divider = 0xFFEDF1F7.toInt()
     val weekend = 0xFFE05948.toInt()
     val handle = 0xFFDCE2EC.toInt()
-    val holidayText = 0xFF0E9E96.toInt()
-    val holidayBg = 0xFFEFFBF9.toInt()
-    val holidayStroke = 0xFFC3EAE5.toInt()
+    val holidayText = 0xFF1B7FE0.toInt()
+    val holidayBg = 0xFFEEF7FF.toInt()
+    val holidayStroke = 0xFFC4E1FA.toInt()
 }

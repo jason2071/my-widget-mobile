@@ -646,10 +646,18 @@ class ActivitySmokeTest {
         assertTrue(sheetTexts.contains("วันสงกรานต์"))
         assertTrue(sheetTexts.contains("วันหยุด"))
         assertTrue(sheetTexts.contains("เพิ่มบันทึก"))
-        // the holiday card itself has no edit / delete buttons
+        // the holiday card itself has no edit / delete buttons and keeps the (blue) holiday theme colours
         assertFalse(sheetTexts.contains("แก้ไข"))
         assertFalse(sheetTexts.contains("ลบ"))
         assertNull(findEditText(sheetDecor))
+        val holidayNameView = findTextView(sheetDecor, "วันสงกรานต์")
+        assertNotNull(holidayNameView)
+        assertEquals(AppColors.text, holidayNameView!!.currentTextColor)
+        val holidayLabel = findTextView(sheetDecor, "วันหยุด")
+        assertNotNull(holidayLabel)
+        assertEquals(AppColors.holidayText, holidayLabel!!.currentTextColor)
+        val cardBg = (holidayNameView.parent as View).background as android.graphics.drawable.GradientDrawable
+        assertEquals(AppColors.holidayBg, cardBg.color?.defaultColor)
 
         // add button still opens the add form (holiday info stays visible) and back returns to detail
         findClickableText(sheetDecor, "เพิ่มบันทึก")!!.performClick()
@@ -699,7 +707,7 @@ class ActivitySmokeTest {
     }
 
     @Test
-    fun widgetColorsHolidayDatesTeal() {
+    fun widgetColorsHolidayDatesBlue() {
         val shown = YearMonth.of(2026, 4)
         val rv = MonthCalendarWidget.buildViews(ctx, Themes.dark, 5, shown, YearMonth.now())
         val view = rv.apply(ctx, FrameLayout(ctx))
@@ -942,6 +950,17 @@ class ActivitySmokeTest {
     }
 
     private fun cellNumber(cell: View): TextView = (cell as ViewGroup).getChildAt(0) as TextView
+
+    private fun findTextView(root: View, text: String): TextView? {
+        if (root is TextView && root.text?.toString() == text) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findTextView(root.getChildAt(i), text)
+                if (found != null) return found
+            }
+        }
+        return null
+    }
 
     private fun findEditText(root: View): EditText? {
         if (root is EditText) return root

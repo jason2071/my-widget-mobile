@@ -594,7 +594,7 @@ class CalendarActivity : Activity() {
         root.addView(header)
     }
 
-    /** Read-only holiday card shown in the day detail, same layout as a note card but without edit/delete. */
+    /** Read-only holiday card shown in the day detail (holiday theme colours, no edit/delete buttons). */
     private fun addHolidayDetailCard(root: LinearLayout) {
         val holiday = HolidayRepository.on(this, sheetDate) ?: return
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1040,7 +1040,8 @@ class CalendarActivity : Activity() {
                 val card = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = ctx.roundBg(AppColors.holidayBg, 18f, AppColors.holidayStroke, 1f)
+                    // transparent fill: keep only the outline (no tinted background on holiday rows)
+                    background = ctx.roundBg(0x00000000, 18f, AppColors.holidayStroke, 1f)
                     setPadding(ctx.dp(12f), ctx.dp(10f), ctx.dp(10f), ctx.dp(10f))
                 }
                 val dayCol = LinearLayout(ctx).apply {
