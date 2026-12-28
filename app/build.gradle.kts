@@ -17,6 +17,16 @@ android {
         versionName = appVersionName
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Same default debug keystore locally; CI passes its restored path explicitly.
+            val envPath = System.getenv("DEBUG_KEYSTORE_PATH")
+            if (!envPath.isNullOrBlank()) {
+                storeFile = file(envPath)
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
