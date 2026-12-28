@@ -628,6 +628,10 @@ class ActivitySmokeTest {
         assertTrue(rows.contains("13–15"))
         assertTrue(rows.contains("วันหยุด"))
         assertTrue(rows.contains("บันทึกในเดือนนี้ (0)"))
+        // notes section comes before the holidays section
+        val notesHeader = rowIndexOf(lv!!, "บันทึกในเดือนนี้ (0)")
+        val holidaysHeader = rowIndexOf(lv, "วันสำคัญในเดือนนี้ (2)")
+        assertTrue("notes must come before holidays", notesHeader in 0 until holidaysHeader)
 
         // tapping a holiday row opens the day sheet with the holiday banner
         val idx = rowIndexOf(lv!!, "วันสงกรานต์")
