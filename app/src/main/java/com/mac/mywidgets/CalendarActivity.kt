@@ -1040,8 +1040,8 @@ class CalendarActivity : Activity() {
                 val card = LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    // transparent fill: keep only the outline (no tinted background on holiday rows)
-                    background = ctx.roundBg(0x00000000, 18f, AppColors.holidayStroke, 1f)
+                    // white card with the holiday-colour outline
+                    background = ctx.roundBg(AppColors.card, 18f, AppColors.holidayStroke, 1f)
                     setPadding(ctx.dp(12f), ctx.dp(10f), ctx.dp(10f), ctx.dp(10f))
                 }
                 val dayCol = LinearLayout(ctx).apply {
@@ -1066,7 +1066,7 @@ class CalendarActivity : Activity() {
                     textSize = 10.5f
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setTextColor(AppColors.holidayText)
-                    background = ctx.roundBg(0xFFFFFFFF.toInt(), 9f, AppColors.holidayStroke, 1f)
+                    background = ctx.roundBg(AppColors.holidayBg, 9f, AppColors.holidayStroke, 1f)
                     setPadding(ctx.dp(8f), ctx.dp(4f), ctx.dp(8f), ctx.dp(4f))
                     includeFontPadding = false
                     gravity = Gravity.CENTER

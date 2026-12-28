@@ -636,6 +636,13 @@ class ActivitySmokeTest {
         // tapping a holiday row opens the same read-only detail view as a day with notes
         val idx = rowIndexOf(lv!!, "วันสงกรานต์")
         assertTrue(idx >= 0)
+        // holiday rows in the list use a white card background
+        val holidayRowView = lv.adapter.getView(idx, null, lv)
+        val holidayRowCard = (holidayRowView as FrameLayout).getChildAt(0)
+        assertEquals(
+            AppColors.card,
+            (holidayRowCard.background as android.graphics.drawable.GradientDrawable).color?.defaultColor
+        )
         lv.performItemClick(null, idx, lv.adapter.getItemId(idx))
         shadowOf(Looper.getMainLooper()).idle()
         val dialog = ShadowDialog.getLatestDialog()
