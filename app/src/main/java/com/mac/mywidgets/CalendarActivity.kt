@@ -396,11 +396,9 @@ class CalendarActivity : Activity() {
         }
         val holidays = HolidayRepository.groupsInMonth(this, shownMonth)
         val rows = ArrayList<MonthRow>()
-        // Notes first, then important days
-        rows.add(MonthRow.Header("บันทึกในเดือนนี้ (${occurrences.size})"))
-        if (occurrences.isEmpty()) {
-            rows.add(MonthRow.Hint("ยังไม่มีบันทึกในเดือนนี้ — แตะวันที่ในปฏิทินเพื่อเพิ่ม"))
-        } else {
+        // Notes first (hidden entirely when the month has none), then important days
+        if (occurrences.isNotEmpty()) {
+            rows.add(MonthRow.Header("บันทึกในเดือนนี้ (${occurrences.size})"))
             for (o in occurrences) rows.add(MonthRow.NoteRow(o))
         }
         if (holidays.isNotEmpty()) {

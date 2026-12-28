@@ -458,9 +458,9 @@ class ActivitySmokeTest {
         assertFalse(dialog.isShowing)
         val monthLvAfter = decor.findViewById<ListView>(R.id.month_notes_list)
         val afterDeleteRows = allRowTexts(monthLvAfter)
-        assertTrue(afterDeleteRows.contains("บันทึกในเดือนนี้ (0)"))
+        assertFalse(afterDeleteRows.any { it.contains("บันทึกในเดือนนี้") })
         assertFalse(afterDeleteRows.contains("ค่าไฟบ้าน"))
-        assertTrue(afterDeleteRows.any { it.contains("ยังไม่มีบันทึกในเดือนนี้") })
+        assertFalse(afterDeleteRows.any { it.contains("ยังไม่มีบันทึกในเดือนนี้") })
         assertFalse(dotVisible(findViewByTag(decor, target)!!))
         controller.pause().stop().destroy()
     }
@@ -627,11 +627,12 @@ class ActivitySmokeTest {
         assertTrue(rows.contains("วันสงกรานต์"))
         assertTrue(rows.contains("13–15"))
         assertTrue(rows.contains("วันหยุด"))
-        assertTrue(rows.contains("บันทึกในเดือนนี้ (0)"))
-        // notes section comes before the holidays section
-        val notesHeader = rowIndexOf(lv!!, "บันทึกในเดือนนี้ (0)")
-        val holidaysHeader = rowIndexOf(lv, "วันสำคัญในเดือนนี้ (2)")
-        assertTrue("notes must come before holidays", notesHeader in 0 until holidaysHeader)
+        // empty notes section is hidden completely (no header "0", no hint)
+        assertFalse(rows.any { it.contains("บันทึกในเดือนนี้") })
+        assertFalse(rows.any { it.contains("ยังไม่มีบันทึกในเดือนนี้") })
+        // holidays section is the first row when there are no notes
+        val holidaysHeader = rowIndexOf(lv!!, "วันสำคัญในเดือนนี้ (2)")
+        assertEquals(0, holidaysHeader)
 
         // tapping a holiday row opens the same read-only detail view as a day with notes
         val idx = rowIndexOf(lv!!, "วันสงกรานต์")
