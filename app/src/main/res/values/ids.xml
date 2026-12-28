@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="month_notes_list" type="id" />
+    <item name="detail_notes_list" type="id" />
+    <item name="calendar_card" type="id" />
+</resources>

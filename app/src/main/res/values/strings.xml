@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">วิดเจ็ตของฉัน</string>
+    <string name="clock_widget_label">นาฬิกา &amp; สภาพอากาศ</string>
+    <string name="calendar_widget_label">ปฏิทินทั้งเดือน</string>
+    <string name="clock_widget_desc">เวลาพร้อมวันที่และสภาพอากาศปัจจุบัน</string>
+    <string name="calendar_widget_desc">ปฏิทินทั้งเดือนแบบกะทัดรัด</string>
+</resources>
