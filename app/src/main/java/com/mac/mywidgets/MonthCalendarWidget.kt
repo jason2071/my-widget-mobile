@@ -132,6 +132,7 @@ class MonthCalendarWidget : AppWidgetProvider() {
             val notes = NoteStore(context).all()
             val noteDates: Set<LocalDate> = if (notes.isEmpty()) emptySet()
             else month.cells.filter { NoteMath.occursOnAny(notes, it.date) }.map { it.date }.toSet()
+            val holidays = HolidayRepository.all(context)
 
             for (r in ROW_IDS.indices) {
                 rv.setViewVisibility(ROW_IDS[r], if (r < month.rowCount) View.VISIBLE else View.GONE)
@@ -141,7 +142,8 @@ class MonthCalendarWidget : AppWidgetProvider() {
                 val id = DAY_IDS[i]
                 val cell = month.cells[i]
                 rv.setTextViewText(id, cell.day.toString())
-                val base = if (cell.isWeekend) theme.weekend else theme.textPrimary
+                val isHoliday = cell.inMonth && holidays.containsKey(cell.date)
+                val base = if (cell.isWeekend || isHoliday) theme.weekend else theme.textPrimary
                 val color = if (cell.inMonth) base else theme.faded(base, 0x52)
                 when {
                     cell.isToday -> {

@@ -43,7 +43,8 @@ class CalendarActivity : Activity() {
         val number: TextView,
         val dot: View,
         val cell: CalendarCell,
-        var hasMark: Boolean
+        var hasMark: Boolean,
+        val hasHoliday: Boolean
     )
 
     private var shownMonth: YearMonth = YearMonth.now()
@@ -55,10 +56,8 @@ class CalendarActivity : Activity() {
     private lateinit var calendarCard: SwipeCardLayout
     private lateinit var monthTitle: TextView
     private lateinit var gridContainer: LinearLayout
-    private lateinit var marksTitle: TextView
     private lateinit var monthList: ListView
-    private lateinit var monthEmpty: TextView
-    private lateinit var monthAdapter: MonthNotesAdapter
+    private lateinit var monthAdapter: MonthListAdapter
 
     private var bgToday: GradientDrawable? = null
     private var bgTodaySelected: GradientDrawable? = null
@@ -111,8 +110,21 @@ class CalendarActivity : Activity() {
             shownMonth = YearMonth.from(date)
             openSheetOnResume = intent.getBooleanExtra(EXTRA_OPEN_SHEET, false)
         } else {
-            selectedDate = LocalDate.now()
-            shownMonth = YearMonth.now()
+            val ym = intent.getStringExtra(EXTRA_MONTH)?.let {
+                try {
+                    YearMonth.parse(it)
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (ym != null) {
+                shownMonth = ym
+                val today = LocalDate.now()
+                selectedDate = if (YearMonth.from(today) == ym) today else ym.atDay(1)
+            } else {
+                selectedDate = LocalDate.now()
+                shownMonth = YearMonth.now()
+            }
             openSheetOnResume = false
         }
     }
@@ -198,41 +210,26 @@ class CalendarActivity : Activity() {
         gridContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         calendarCard.addView(gridContainer)
 
-        marksTitle = textView("บันทึกในเดือนนี้", 13.5f, AppColors.textSecondary, "sans-serif-medium").apply {
-            setPadding(dp(4f), dp(14f), 0, dp(8f))
-        }
-        root.addView(marksTitle)
-
-        // Recycled month list (only visible rows are inflated)
-        val listContainer = FrameLayout(this)
-        monthEmpty = textView("ยังไม่มีบันทึกในเดือนนี้ — แตะวันที่ในปฏิทินเพื่อเพิ่ม", 13f, AppColors.textSecondary).apply {
-            setPadding(dp(4f), dp(2f), dp(4f), dp(4f))
-        }
-        monthEmpty.visibility = View.GONE
-        listContainer.addView(
-            monthEmpty,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        )
-        monthAdapter = MonthNotesAdapter(this)
+        // Recycled list below the calendar: holidays section + notes section
+        monthAdapter = MonthListAdapter(this)
         monthList = ListView(this).apply {
             id = R.id.month_notes_list
             adapter = monthAdapter
             divider = null
             clipToPadding = false
-            setPadding(0, 0, 0, dp(4f))
+            setPadding(0, 0, 0, dp(6f))
             itemsCanFocus = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
         }
-        listContainer.addView(
-            monthList,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        )
         monthList.setOnItemClickListener { _, _, position, _ ->
-            val item = monthAdapter.getItem(position)
-            showDaySheet(item.date, SheetMode.DETAIL)
+            when (val row = monthAdapter.getItem(position)) {
+                is MonthRow.HolidayRow -> openSheetForDate(row.group.start)
+                is MonthRow.NoteRow -> showDaySheet(row.item.date, SheetMode.DETAIL)
+                else -> {}
+            }
         }
         root.addView(
-            listContainer,
+            monthList,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0).apply { weight = 1f }
         )
     }
@@ -305,10 +302,11 @@ class CalendarActivity : Activity() {
         gridContainer.removeAllViews()
         cellBindings.clear()
         val month = CalendarMath.build(shownMonth, LocalDate.now())
+        val holidays = HolidayRepository.all(this)
         for (r in 0 until month.rowCount) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (c in 0 until 7) {
-                row.addView(buildDayCell(month.cells[r * 7 + c], notes))
+                row.addView(buildDayCell(month.cells[r * 7 + c], notes, holidays))
             }
             gridContainer.addView(
                 row,
@@ -317,7 +315,11 @@ class CalendarActivity : Activity() {
         }
     }
 
-    private fun buildDayCell(cell: CalendarCell, notes: List<Note>): View {
+    private fun buildDayCell(
+        cell: CalendarCell,
+        notes: List<Note>,
+        holidays: Map<LocalDate, Holiday>
+    ): View {
         val cellView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -341,7 +343,11 @@ class CalendarActivity : Activity() {
         }
         cellView.addView(number)
         cellView.addView(dot)
-        val binding = CellBinding(cellView, number, dot, cell, NoteMath.occursOnAny(notes, cell.date))
+        val binding = CellBinding(
+            cellView, number, dot, cell,
+            hasMark = NoteMath.occursOnAny(notes, cell.date),
+            hasHoliday = cell.inMonth && holidays.containsKey(cell.date)
+        )
         cellBindings[cell.date] = binding
         styleCell(binding)
         return cellView
@@ -356,13 +362,13 @@ class CalendarActivity : Activity() {
             when {
                 isToday -> AppColors.accentText
                 !cell.inMonth -> Color.argb(0x55, 0x16, 0x20, 0x3A)
-                cell.isWeekend -> AppColors.weekend
+                cell.isWeekend || binding.hasHoliday -> AppColors.weekend
                 else -> AppColors.text
             }
         )
         binding.number.typeface = Typeface.create(
             "sans-serif-medium",
-            if (isToday || isSelected || hasMark) Typeface.BOLD else Typeface.NORMAL
+            if (isToday || isSelected || hasMark || binding.hasHoliday) Typeface.BOLD else Typeface.NORMAL
         )
         binding.number.background = when {
             isToday && isSelected -> bgTodaySelected
@@ -380,18 +386,26 @@ class CalendarActivity : Activity() {
 
     private fun refreshMonthList(notes: List<Note>) {
         val month = CalendarMath.build(shownMonth, LocalDate.now())
-        val items = ArrayList<Occurrence>()
+        val occurrences = ArrayList<Occurrence>()
         for (cell in month.cells) {
             if (!cell.inMonth) continue
             for (n in notes) {
-                if (NoteMath.occursOn(n, cell.date)) items.add(Occurrence(cell.date, n))
+                if (NoteMath.occursOn(n, cell.date)) occurrences.add(Occurrence(cell.date, n))
             }
         }
-        marksTitle.text = "บันทึกในเดือนนี้ (${items.size})"
-        val empty = items.isEmpty()
-        monthEmpty.visibility = if (empty) View.VISIBLE else View.GONE
-        monthList.visibility = if (empty) View.GONE else View.VISIBLE
-        monthAdapter.setItems(items)
+        val holidays = HolidayRepository.groupsInMonth(this, shownMonth)
+        val rows = ArrayList<MonthRow>()
+        if (holidays.isNotEmpty()) {
+            rows.add(MonthRow.Header("วันสำคัญในเดือนนี้ (${holidays.size})"))
+            for (g in holidays) rows.add(MonthRow.HolidayRow(g))
+        }
+        rows.add(MonthRow.Header("บันทึกในเดือนนี้ (${occurrences.size})"))
+        if (occurrences.isEmpty()) {
+            rows.add(MonthRow.Hint("ยังไม่มีบันทึกในเดือนนี้ — แตะวันที่ในปฏิทินเพื่อเพิ่ม"))
+        } else {
+            for (o in occurrences) rows.add(MonthRow.NoteRow(o))
+        }
+        monthAdapter.setRows(rows)
     }
 
     private fun onDayTapped(date: LocalDate) {
@@ -574,6 +588,38 @@ class CalendarActivity : Activity() {
         })
         header.addView(closeButton())
         root.addView(header)
+        addHolidayBanner(root)
+    }
+
+    private fun addHolidayBanner(root: LinearLayout) {
+        val holiday = HolidayRepository.on(this, sheetDate) ?: return
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundBg(AppColors.holidayBg, 12f, AppColors.holidayStroke, 1f)
+            setPadding(dp(12f), dp(8f), dp(10f), dp(8f))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap).apply {
+                topMargin = dp(10f)
+            }
+        }
+        banner.addView(
+            textView(holiday.name, 13.5f, AppColors.holidayText, "sans-serif-medium", true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, wrap, 1f)
+            }
+        )
+        banner.addView(
+            textView(
+                if (holiday.isReligious) "ศาสนา" else "วันหยุด",
+                10.5f, AppColors.holidayText, "sans-serif-medium"
+            ).apply {
+                background = roundBg(0xFFFFFFFF.toInt(), 8f, AppColors.holidayStroke, 1f)
+                setPadding(dp(7f), dp(3f), dp(7f), dp(3f))
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+            }
+        )
+        root.addView(banner)
     }
 
     private fun buildDetailCardsInto(root: LinearLayout, notes: List<Note>) {
@@ -645,6 +691,7 @@ class CalendarActivity : Activity() {
         root.addView(textView(CalendarMath.fullDate(sheetDate), 12f, AppColors.textTertiary).apply {
             setPadding(dp(2f), dp(6f), 0, 0)
         })
+        addHolidayBanner(root)
 
         val input = EditText(this).apply {
             hint = "เพิ่มบันทึก..."
@@ -832,20 +879,66 @@ class CalendarActivity : Activity() {
 
     // ---------- Recycled list adapters ----------
 
-    private class MonthNotesAdapter(private val ctx: Context) : BaseAdapter() {
-        private var items: List<Occurrence> = emptyList()
+    private sealed class MonthRow {
+        data class Header(val text: String) : MonthRow()
+        data class HolidayRow(val group: HolidayGroup) : MonthRow()
+        data class NoteRow(val item: Occurrence) : MonthRow()
+        data class Hint(val text: String) : MonthRow()
+    }
 
-        fun setItems(newItems: List<Occurrence>) {
-            items = newItems
+    private class MonthListAdapter(private val ctx: Context) : BaseAdapter() {
+        private var rows: List<MonthRow> = emptyList()
+
+        fun setRows(newRows: List<MonthRow>) {
+            rows = newRows
             notifyDataSetChanged()
         }
 
-        override fun getCount(): Int = items.size
-        override fun getItem(position: Int): Occurrence = items[position]
-        override fun getItemId(position: Int): Long =
-            items[position].note.id * 100L + items[position].date.dayOfMonth
+        override fun getCount(): Int = rows.size
+        override fun getItem(position: Int): MonthRow = rows[position]
+        override fun getItemId(position: Int): Long = position.toLong()
+        override fun getViewTypeCount(): Int = 4
+        override fun getItemViewType(position: Int): Int = when (rows[position]) {
+            is MonthRow.Header -> 0
+            is MonthRow.HolidayRow -> 1
+            is MonthRow.NoteRow -> 2
+            is MonthRow.Hint -> 3
+        }
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
+            return when (val row = rows[position]) {
+                is MonthRow.Header -> headerView(convertView, row.text)
+                is MonthRow.Hint -> hintView(convertView, row.text)
+                is MonthRow.HolidayRow -> holidayView(convertView, row.group)
+                is MonthRow.NoteRow -> noteView(convertView, row.item)
+            }
+        }
+
+        private fun headerView(convertView: View?, text: String): View {
+            val tv = (convertView as? TextView) ?: ctx.textView(
+                "", 13.5f, AppColors.textSecondary, "sans-serif-medium"
+            ).apply {
+                setPadding(ctx.dp(4f), ctx.dp(12f), 0, ctx.dp(8f))
+                layoutParams = AbsListView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            tv.text = text
+            return tv
+        }
+
+        private fun hintView(convertView: View?, text: String): View {
+            val tv = (convertView as? TextView) ?: ctx.textView("", 13f, AppColors.textSecondary).apply {
+                setPadding(ctx.dp(4f), ctx.dp(2f), ctx.dp(4f), ctx.dp(6f))
+                layoutParams = AbsListView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+            tv.text = text
+            return tv
+        }
+
+        private fun noteView(convertView: View?, item: Occurrence): View {
             val wrapper: FrameLayout
             val holder: MonthVH
             if (convertView == null) {
@@ -900,11 +993,81 @@ class CalendarActivity : Activity() {
                 wrapper = convertView as FrameLayout
                 holder = wrapper.tag as MonthVH
             }
-            val item = items[position]
             holder.dayNum.text = item.date.dayOfMonth.toString()
             holder.dayMon.text = CalendarMath.thaiMonthsShort[item.date.monthValue - 1]
             holder.text.text = item.note.text
             holder.repeat.text = NoteMath.repeatLabel(item.note)
+            return wrapper
+        }
+
+        private fun holidayView(convertView: View?, group: HolidayGroup): View {
+            val wrapper: FrameLayout
+            val holder: HolidayVH
+            if (convertView == null) {
+                wrapper = FrameLayout(ctx).apply {
+                    setPadding(0, 0, 0, ctx.dp(8f))
+                    layoutParams = AbsListView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                val card = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = ctx.roundBg(AppColors.holidayBg, 18f, AppColors.holidayStroke, 1f)
+                    setPadding(ctx.dp(12f), ctx.dp(10f), ctx.dp(10f), ctx.dp(10f))
+                }
+                val dayCol = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                }
+                val range = ctx.textView("", 16f, AppColors.holidayText, "sans-serif-medium", true)
+                val month = ctx.textView("", 10.5f, AppColors.textTertiary, "sans-serif-medium").apply {
+                    setPadding(0, ctx.dp(2f), 0, 0)
+                }
+                dayCol.addView(range)
+                dayCol.addView(month)
+                card.addView(dayCol, LinearLayout.LayoutParams(ctx.dp(52f), ViewGroup.LayoutParams.WRAP_CONTENT))
+                val name = ctx.textView("", 15f, AppColors.text)
+                card.addView(
+                    name,
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = ctx.dp(4f)
+                    }
+                )
+                val tag = TextView(ctx).apply {
+                    textSize = 10.5f
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(AppColors.holidayText)
+                    background = ctx.roundBg(0xFFFFFFFF.toInt(), 9f, AppColors.holidayStroke, 1f)
+                    setPadding(ctx.dp(8f), ctx.dp(4f), ctx.dp(8f), ctx.dp(4f))
+                    includeFontPadding = false
+                    gravity = Gravity.CENTER
+                }
+                card.addView(
+                    tag,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        .apply { marginStart = ctx.dp(6f) }
+                )
+                wrapper.addView(
+                    card,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+                holder = HolidayVH(range, month, name, tag)
+                wrapper.tag = holder
+            } else {
+                wrapper = convertView as FrameLayout
+                holder = wrapper.tag as HolidayVH
+            }
+            holder.range.text = if (group.dayCount == 1) {
+                group.start.dayOfMonth.toString()
+            } else {
+                "${group.start.dayOfMonth}–${group.end.dayOfMonth}"
+            }
+            holder.month.text = CalendarMath.thaiMonthsShort[group.start.monthValue - 1]
+            holder.name.text = group.name
+            holder.tag.text = if (group.isReligious) "ศาสนา" else "วันหยุด"
             return wrapper
         }
     }
@@ -914,6 +1077,13 @@ class CalendarActivity : Activity() {
         val dayMon: TextView,
         val text: TextView,
         val repeat: TextView
+    )
+
+    private class HolidayVH(
+        val range: TextView,
+        val month: TextView,
+        val name: TextView,
+        val tag: TextView
     )
 
     private class DetailNotesAdapter(
@@ -996,6 +1166,7 @@ class CalendarActivity : Activity() {
     companion object {
         const val ACTION_OPEN = "com.mac.mywidgets.action.OPEN_CALENDAR"
         const val EXTRA_DATE = "calendar_date"
+        const val EXTRA_MONTH = "calendar_month"
         const val EXTRA_OPEN_SHEET = "open_sheet"
         private const val DETAIL_CARD_LIMIT = 6
 
@@ -1008,10 +1179,11 @@ class CalendarActivity : Activity() {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
 
-        fun monthIntent(context: Context): Intent =
+        fun monthIntent(context: Context, month: YearMonth? = null): Intent =
             Intent(context, CalendarActivity::class.java).apply {
                 action = ACTION_OPEN
                 data = Uri.parse("mywidgets://calendar/month")
+                if (month != null) putExtra(EXTRA_MONTH, month.toString())
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
     }

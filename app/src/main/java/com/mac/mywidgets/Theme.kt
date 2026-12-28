@@ -99,4 +99,7 @@ object AppColors {
     val divider = 0xFFEDF1F7.toInt()
     val weekend = 0xFFE05948.toInt()
     val handle = 0xFFDCE2EC.toInt()
+    val holidayText = 0xFFC2413A.toInt()
+    val holidayBg = 0xFFFFF4F2.toInt()
+    val holidayStroke = 0xFFF2D3CE.toInt()
 }

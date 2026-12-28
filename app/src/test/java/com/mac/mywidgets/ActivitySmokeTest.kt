@@ -333,12 +333,14 @@ class ActivitySmokeTest {
         val texts = collectTexts(decor)
         assertTrue(texts.contains(monthTitle()))
         assertTrue(texts.contains("วันนี้"))
-        assertTrue(texts.contains("บันทึกในเดือนนี้ (5)"))
-        // month list is a recycled ListView whose rows carry the full note texts
+        // month list is a recycled ListView with a holidays section + a notes section
         val lv = decor.findViewById<ListView>(R.id.month_notes_list)
         assertNotNull(lv)
-        assertEquals(5, lv.adapter.count)
         val rowTexts = allRowTexts(lv)
+        assertTrue(rowTexts.contains("บันทึกในเดือนนี้ (5)"))
+        if (HolidayRepository.groupsInMonth(ctx, YearMonth.now()).isNotEmpty()) {
+            assertTrue(rowTexts.any { it.startsWith("วันสำคัญในเดือนนี้ (") })
+        }
         assertTrue(rowTexts.contains("ค่าไฟ"))
         assertTrue(rowTexts.contains(longNote))
         assertTrue(rowTexts.contains("ประชุมทีม"))
@@ -410,7 +412,9 @@ class ActivitySmokeTest {
         assertTrue(detailTexts.contains("เพิ่มบันทึก"))
         assertNull("detail view must not contain an input field", findEditText(detailDecor))
         // calendar behind is already updated
-        assertTrue(collectTexts(decor).contains("บันทึกในเดือนนี้ (1)"))
+        val monthRowsAfterSave = allRowTexts(decor.findViewById(R.id.month_notes_list))
+        assertTrue(monthRowsAfterSave.contains("บันทึกในเดือนนี้ (1)"))
+        assertTrue(monthRowsAfterSave.contains("ค่าไฟ"))
         assertTrue(dotVisible(findViewByTag(decor, target)!!))
 
         // edit -> prefilled form -> update -> back to detail
@@ -452,11 +456,11 @@ class ActivitySmokeTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(NoteStore(ctx).all().isEmpty())
         assertFalse(dialog.isShowing)
-        val afterDelete = collectTexts(decor)
-        assertTrue(afterDelete.contains("บันทึกในเดือนนี้ (0)"))
         val monthLvAfter = decor.findViewById<ListView>(R.id.month_notes_list)
-        assertEquals(0, monthLvAfter.adapter.count)
-        assertEquals(View.GONE, monthLvAfter.visibility)
+        val afterDeleteRows = allRowTexts(monthLvAfter)
+        assertTrue(afterDeleteRows.contains("บันทึกในเดือนนี้ (0)"))
+        assertFalse(afterDeleteRows.contains("ค่าไฟบ้าน"))
+        assertTrue(afterDeleteRows.any { it.contains("ยังไม่มีบันทึกในเดือนนี้") })
         assertFalse(dotVisible(findViewByTag(decor, target)!!))
         controller.pause().stop().destroy()
     }
@@ -489,12 +493,12 @@ class ActivitySmokeTest {
         dialog1.dismiss()
         shadowOf(Looper.getMainLooper()).idle()
 
-        // tapping a row in the month list opens the detail view of that note's day
+        // tapping a note row in the month list opens the detail view of that note's day
         val monthLv = decor.findViewById<ListView>(R.id.month_notes_list)
         assertNotNull(monthLv)
-        assertEquals(3, monthLv.adapter.count)
-        // occurrences are ordered by date: day 5 (ค่าไฟ) is the first row
-        monthLv!!.performItemClick(null, 0, monthLv.adapter.getItemId(0))
+        val feeRow = rowIndexOf(monthLv!!, "ค่าไฟ")
+        assertTrue("row for ค่าไฟ not found", feeRow >= 0)
+        monthLv.performItemClick(null, feeRow, monthLv.adapter.getItemId(feeRow))
         shadowOf(Looper.getMainLooper()).idle()
         val dialog2 = ShadowDialog.getLatestDialog()
         val texts2 = collectTexts(dialog2.window!!.decorView)
@@ -573,6 +577,115 @@ class ActivitySmokeTest {
     }
 
     @Test
+    fun holidayRepositoryLoadsAndGroups() {
+        assertEquals("วันขึ้นปีใหม่", HolidayRepository.on(ctx, LocalDate.of(2026, 1, 1))?.name)
+        val makha = HolidayRepository.on(ctx, LocalDate.of(2026, 3, 3))
+        assertNotNull(makha)
+        assertEquals("วันมาฆบูชา", makha!!.name)
+        assertTrue(makha.isReligious)
+        // general observances like Children's Day are intentionally not bundled
+        assertNull(HolidayRepository.on(ctx, LocalDate.of(2026, 1, 10)))
+
+        val apr26 = HolidayRepository.groupsInMonth(ctx, YearMonth.of(2026, 4))
+        assertTrue(apr26.any { it.name == "วันจักรี" && it.start == LocalDate.of(2026, 4, 6) })
+        val songkran = apr26.first { it.name == "วันสงกรานต์" }
+        assertEquals(LocalDate.of(2026, 4, 13), songkran.start)
+        assertEquals(LocalDate.of(2026, 4, 15), songkran.end)
+        assertEquals(3, songkran.dayCount)
+
+        // an in-lieu day stays its own row
+        val apr25 = HolidayRepository.groupsInMonth(ctx, YearMonth.of(2025, 4))
+        assertTrue(apr25.any { it.name == "ชดเชยวันสงกรานต์" && it.start == LocalDate.of(2025, 4, 16) })
+
+        for (y in 2025..2030) {
+            assertTrue("year $y should have holidays", HolidayRepository.inMonth(ctx, YearMonth.of(y, 1)).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun calendarShowsHolidayNumbersSeparateListAndSheetBanner() {
+        val ym = YearMonth.of(2026, 4)
+        val controller = Robolectric.buildActivity(CalendarActivity::class.java, CalendarActivity.monthIntent(ctx, ym)).setup()
+        val activity = controller.get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val decor = activity.window.decorView
+
+        assertTrue(collectTexts(decor).contains(CalendarMath.title(ym)))
+        // holiday weekday number is red (like weekend) and bold; normal weekday keeps the text color
+        val holidayNum = cellNumber(findViewByTag(decor, LocalDate.of(2026, 4, 13))!!)
+        assertEquals(AppColors.weekend, holidayNum.currentTextColor)
+        assertTrue(holidayNum.typeface.isBold)
+        val normalNum = cellNumber(findViewByTag(decor, LocalDate.of(2026, 4, 1))!!)
+        assertEquals(AppColors.text, normalNum.currentTextColor)
+
+        // separate holidays section + notes section in the recycled list
+        val lv = decor.findViewById<ListView>(R.id.month_notes_list)
+        assertNotNull(lv)
+        val rows = allRowTexts(lv)
+        assertTrue(rows.contains("วันสำคัญในเดือนนี้ (2)"))
+        assertTrue(rows.contains("วันจักรี"))
+        assertTrue(rows.contains("วันสงกรานต์"))
+        assertTrue(rows.contains("13–15"))
+        assertTrue(rows.contains("วันหยุด"))
+        assertTrue(rows.contains("บันทึกในเดือนนี้ (0)"))
+
+        // tapping a holiday row opens the day sheet with the holiday banner
+        val idx = rowIndexOf(lv!!, "วันสงกรานต์")
+        assertTrue(idx >= 0)
+        lv.performItemClick(null, idx, lv.adapter.getItemId(idx))
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowDialog.getLatestDialog()
+        assertNotNull(dialog)
+        val sheetTexts = collectTexts(dialog.window!!.decorView)
+        assertTrue(sheetTexts.contains("วันสงกรานต์"))
+        assertTrue(sheetTexts.contains("วันหยุด"))
+        assertNotNull(findEditText(dialog.window!!.decorView))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun dayDetailShowsHolidayBannerAboveNotes() {
+        val holidayDate = LocalDate.of(2026, 4, 13)
+        NoteStore(ctx).add("ไปทำบุญ", RepeatType.ONCE, holidayDate)
+        val controller = Robolectric.buildActivity(
+            CalendarActivity::class.java, CalendarActivity.monthIntent(ctx, YearMonth.of(2026, 4))
+        ).setup()
+        val activity = controller.get()
+        shadowOf(Looper.getMainLooper()).idle()
+        val decor = activity.window.decorView
+
+        findViewByTag(decor, holidayDate)!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = ShadowDialog.getLatestDialog()
+        val texts = collectTexts(dialog.window!!.decorView)
+        assertTrue(texts.contains("วันสงกรานต์"))
+        assertTrue(texts.contains("ไปทำบุญ"))
+        assertTrue(texts.contains("แก้ไข"))
+        assertNull(findEditText(dialog.window!!.decorView))
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun widgetColorsHolidayDatesRed() {
+        val shown = YearMonth.of(2026, 4)
+        val rv = MonthCalendarWidget.buildViews(ctx, Themes.dark, 5, shown, YearMonth.now())
+        val view = rv.apply(ctx, FrameLayout(ctx))
+        val month = CalendarMath.build(shown, LocalDate.now())
+        val holidayIdx = month.cells.indexOfFirst { it.date == LocalDate.of(2026, 4, 13) }
+        val holidayCell = view.findViewById<TextView>(
+            ctx.resources.getIdentifier("day_$holidayIdx", "id", ctx.packageName)
+        )
+        assertNotNull(holidayCell)
+        assertEquals(Themes.dark.weekend, holidayCell.currentTextColor)
+        val plainIdx = month.cells.indexOfFirst { it.date == LocalDate.of(2026, 4, 1) }
+        val plainCell = view.findViewById<TextView>(
+            ctx.resources.getIdentifier("day_$plainIdx", "id", ctx.packageName)
+        )
+        assertNotNull(plainCell)
+        assertEquals(Themes.dark.textPrimary, plainCell.currentTextColor)
+    }
+
+    @Test
     fun monthlyMarkCreatedInFutureMonthAlsoShowsOnCurrentMonth() {
         // Regression for "ตั้งค่าไฟทุกเดือนวันที่ 5 กุมภา แต่ 5 มกรา ไม่มีมาร์ค"
         val today = LocalDate.now()
@@ -585,11 +698,10 @@ class ActivitySmokeTest {
 
         // day 5 of the current month shows the mark even though it was anchored next month
         val decor = activity.window.decorView
-        assertTrue(collectTexts(decor).contains("บันทึกในเดือนนี้ (1)"))
         val lv = decor.findViewById<ListView>(R.id.month_notes_list)
         assertNotNull(lv)
-        assertEquals(1, lv.adapter.count)
         val rowTexts = allRowTexts(lv)
+        assertTrue(rowTexts.contains("บันทึกในเดือนนี้ (1)"))
         assertTrue(rowTexts.contains("ค่าไฟ"))
         assertTrue(rowTexts.contains("ทุกเดือน · วันที่ 5"))
         assertTrue(dotVisible(findViewByTag(decor, today.withDayOfMonth(5))!!))
@@ -608,11 +720,12 @@ class ActivitySmokeTest {
         shadowOf(Looper.getMainLooper()).idle()
         val decor = activity.window.decorView
 
-        // month list is data-driven: adapter has all 26 occurrences, no eager row views in the tree
+        // month list is data-driven (headers + rows in a recycled adapter), no eager row views in the tree
         val monthLv = decor.findViewById<ListView>(R.id.month_notes_list)
         assertNotNull(monthLv)
-        assertEquals(26, monthLv!!.adapter.count)
-        assertTrue(collectTexts(decor).contains("บันทึกในเดือนนี้ (26)"))
+        val monthRows = allRowTexts(monthLv!!)
+        assertTrue(monthRows.contains("บันทึกในเดือนนี้ (26)"))
+        assertTrue(monthRows.contains("งานที่ 25"))
         assertFalse(collectTexts(decor).contains("งานที่ 25"))
 
         // tapping the busy day only updates the selection; the month list adapter is kept
@@ -779,6 +892,16 @@ class ActivitySmokeTest {
         }
         return out
     }
+
+    private fun rowIndexOf(lv: ListView, text: String): Int {
+        val adapter = lv.adapter ?: return -1
+        for (i in 0 until adapter.count) {
+            if (collectTexts(adapter.getView(i, null, lv)).contains(text)) return i
+        }
+        return -1
+    }
+
+    private fun cellNumber(cell: View): TextView = (cell as ViewGroup).getChildAt(0) as TextView
 
     private fun findEditText(root: View): EditText? {
         if (root is EditText) return root
