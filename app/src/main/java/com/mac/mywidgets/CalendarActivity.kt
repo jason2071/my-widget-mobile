@@ -416,7 +416,8 @@ class CalendarActivity : Activity() {
 
     private fun openSheetForDate(date: LocalDate) {
         val hasNotes = NoteMath.notesOn(allNotes, date).isNotEmpty()
-        showDaySheet(date, if (hasNotes) SheetMode.DETAIL else SheetMode.ADD)
+        val isHoliday = HolidayRepository.on(this, date) != null
+        showDaySheet(date, if (hasNotes || isHoliday) SheetMode.DETAIL else SheetMode.ADD)
     }
 
     // ---------- Day sheet: DETAIL (read-only) / ADD / EDIT ----------
@@ -488,7 +489,7 @@ class CalendarActivity : Activity() {
         }
         sheetEditing = null
         sheetRepeat = RepeatType.ONCE
-        if (sheetDayNotes().isNotEmpty()) {
+        if (sheetDayNotes().isNotEmpty() || HolidayRepository.on(this, sheetDate) != null) {
             sheetMode = SheetMode.DETAIL
             rebuildSheet()
         } else {
@@ -525,6 +526,7 @@ class CalendarActivity : Activity() {
         if (listMode) {
             // Many notes on this day: recycled list with a bounded height
             addDetailHeader(root)
+            addHolidayDetailCard(root)
             val list = ListView(this).apply {
                 id = R.id.detail_notes_list
                 divider = null
@@ -590,7 +592,29 @@ class CalendarActivity : Activity() {
         })
         header.addView(closeButton())
         root.addView(header)
-        addHolidayBanner(root)
+    }
+
+    /** Read-only holiday card shown in the day detail, same layout as a note card but without edit/delete. */
+    private fun addHolidayDetailCard(root: LinearLayout) {
+        val holiday = HolidayRepository.on(this, sheetDate) ?: return
+        val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = roundBg(AppColors.holidayBg, 16f, AppColors.holidayStroke, 1f)
+            setPadding(dp(14f), dp(12f), dp(12f), dp(10f))
+            layoutParams = LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(10f) }
+        }
+        card.addView(textView(holiday.name, 15.5f, AppColors.text).apply {
+            setLineSpacing(dp(2f).toFloat(), 1f)
+        })
+        val label = if (holiday.isReligious) "วันสำคัญทางศาสนา" else "วันหยุด"
+        card.addView(
+            textView(label, 11.5f, AppColors.holidayText, "sans-serif-medium").apply {
+                setPadding(0, dp(6f), 0, 0)
+            }
+        )
+        root.addView(card)
     }
 
     private fun addHolidayBanner(root: LinearLayout) {
@@ -628,6 +652,7 @@ class CalendarActivity : Activity() {
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val match = ViewGroup.LayoutParams.MATCH_PARENT
         addDetailHeader(root)
+        addHolidayDetailCard(root)
 
         // Few notes: simple read-only cards (only this day's notes)
         for (note in notes) {

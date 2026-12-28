@@ -3,7 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionName = "1.3.2"
+val appVersionName = "1.3.3"
 
 android {
     namespace = "com.mac.mywidgets"
@@ -13,7 +13,7 @@ android {
         applicationId = "com.mac.mywidgets"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
+        versionCode = 14
         versionName = appVersionName
     }
 

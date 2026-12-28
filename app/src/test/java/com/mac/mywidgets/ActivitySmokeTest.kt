@@ -633,22 +633,51 @@ class ActivitySmokeTest {
         val holidaysHeader = rowIndexOf(lv, "วันสำคัญในเดือนนี้ (2)")
         assertTrue("notes must come before holidays", notesHeader in 0 until holidaysHeader)
 
-        // tapping a holiday row opens the day sheet with the holiday banner
+        // tapping a holiday row opens the same read-only detail view as a day with notes
         val idx = rowIndexOf(lv!!, "วันสงกรานต์")
         assertTrue(idx >= 0)
         lv.performItemClick(null, idx, lv.adapter.getItemId(idx))
         shadowOf(Looper.getMainLooper()).idle()
         val dialog = ShadowDialog.getLatestDialog()
         assertNotNull(dialog)
-        val sheetTexts = collectTexts(dialog.window!!.decorView)
+        val sheetDecor = dialog.window!!.decorView
+        val sheetTexts = collectTexts(sheetDecor)
+        assertTrue(sheetTexts.contains(CalendarMath.fullDate(LocalDate.of(2026, 4, 13))))
         assertTrue(sheetTexts.contains("วันสงกรานต์"))
         assertTrue(sheetTexts.contains("วันหยุด"))
-        assertNotNull(findEditText(dialog.window!!.decorView))
+        assertTrue(sheetTexts.contains("เพิ่มบันทึก"))
+        // the holiday card itself has no edit / delete buttons
+        assertFalse(sheetTexts.contains("แก้ไข"))
+        assertFalse(sheetTexts.contains("ลบ"))
+        assertNull(findEditText(sheetDecor))
+
+        // add button still opens the add form (holiday info stays visible) and back returns to detail
+        findClickableText(sheetDecor, "เพิ่มบันทึก")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val addDecor = dialog.window!!.decorView
+        assertNotNull(findEditText(addDecor))
+        assertTrue(collectTexts(addDecor).contains("วันสงกรานต์"))
+        findClickableText(addDecor, "‹")!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull(findEditText(dialog.window!!.decorView))
+        assertTrue(collectTexts(dialog.window!!.decorView).contains("วันสงกรานต์"))
+        dialog.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        // tapping a holiday day in the calendar also opens the detail view first
+        findViewByTag(decor, LocalDate.of(2026, 4, 6))!!.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog2 = ShadowDialog.getLatestDialog()
+        val texts2 = collectTexts(dialog2.window!!.decorView)
+        assertTrue(texts2.contains("วันจักรี"))
+        assertTrue(texts2.contains("วันหยุด"))
+        assertTrue(texts2.contains("เพิ่มบันทึก"))
+        assertNull(findEditText(dialog2.window!!.decorView))
         controller.pause().stop().destroy()
     }
 
     @Test
-    fun dayDetailShowsHolidayBannerAboveNotes() {
+    fun dayDetailShowsHolidayCardAboveNotes() {
         val holidayDate = LocalDate.of(2026, 4, 13)
         NoteStore(ctx).add("ไปทำบุญ", RepeatType.ONCE, holidayDate)
         val controller = Robolectric.buildActivity(
