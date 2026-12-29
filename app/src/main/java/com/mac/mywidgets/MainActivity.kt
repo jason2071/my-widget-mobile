@@ -98,23 +98,28 @@ class MainActivity : Activity() {
         if (!built) return
         renderWeather()
         refreshPreviews()
+        syncWidgets()
+    }
 
+    private fun syncWidgets() {
+        MonthCalendarWidget.requestUpdate(this)
         val store = WidgetStore(this)
         val stale = !store.hasWeather || store.weeklyJson == null ||
             System.currentTimeMillis() - store.weatherFetchedAt > WeatherRepository.FRESH_MS
-        if (stale) {
-            Thread {
-                if (WeatherRepository.refreshIfStale(applicationContext, force = false)) {
-                    runOnUiThread {
-                        if (!isFinishing && built) {
-                            renderWeather()
-                            refreshPreviews()
-                            ClockWeatherWidget.requestUpdate(applicationContext)
-                        }
-                    }
-                }
-            }.start()
+        if (!stale) {
+            ClockWeatherWidget.requestUpdate(applicationContext)
+            return
         }
+        Thread {
+            WeatherRepository.refreshIfStale(applicationContext, force = false)
+            runOnUiThread {
+                if (!isFinishing && built) {
+                    renderWeather()
+                    refreshPreviews()
+                }
+                ClockWeatherWidget.requestUpdate(applicationContext)
+            }
+        }.start()
     }
 
     // ---------- Weather card ----------

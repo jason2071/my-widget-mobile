@@ -81,6 +81,12 @@ class CalendarActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        MonthCalendarWidget.requestUpdate(this)
+        ClockWeatherWidget.requestUpdate(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

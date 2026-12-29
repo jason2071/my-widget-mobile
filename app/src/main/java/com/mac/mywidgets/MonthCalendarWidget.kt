@@ -16,6 +16,7 @@ import java.time.YearMonth
 class MonthCalendarWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresh.scheduleNextMidnight(context)
         for (id in appWidgetIds) updateWidget(context, appWidgetManager, id)
     }
 
@@ -76,9 +77,11 @@ class MonthCalendarWidget : AppWidgetProvider() {
         )
 
         fun requestUpdate(context: Context) {
-            val mgr = AppWidgetManager.getInstance(context)
-            val ids = mgr.getAppWidgetIds(ComponentName(context, MonthCalendarWidget::class.java))
-            for (id in ids) updateWidget(context, mgr, id)
+            val ctx = context.applicationContext
+            val mgr = AppWidgetManager.getInstance(ctx)
+            val ids = mgr.getAppWidgetIds(ComponentName(ctx, MonthCalendarWidget::class.java))
+            for (id in ids) updateWidget(ctx, mgr, id)
+            if (ids.isNotEmpty()) WidgetRefresh.scheduleNextMidnight(ctx)
         }
 
         fun updateWidget(context: Context, mgr: AppWidgetManager, widgetId: Int) {

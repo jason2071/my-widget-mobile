@@ -14,6 +14,7 @@ import java.time.LocalDate
 class ClockWeatherWidget : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        WidgetRefresh.scheduleNextMidnight(context)
         val pending = goAsync()
         val ctx = context.applicationContext
         Thread {
@@ -21,7 +22,7 @@ class ClockWeatherWidget : AppWidgetProvider() {
                 WeatherRepository.refreshIfStale(ctx)
                 for (id in appWidgetIds) updateWidget(ctx, appWidgetManager, id)
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }.start()
     }
@@ -56,6 +57,7 @@ class ClockWeatherWidget : AppWidgetProvider() {
                 }
                 return
             }
+            WidgetRefresh.scheduleNextMidnight(ctx)
             Thread {
                 WeatherRepository.refreshIfStale(ctx, forceWeather)
                 for (id in ids) updateWidget(ctx, mgr, id)

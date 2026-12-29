@@ -31,6 +31,12 @@ class SettingsActivity : Activity() {
         buildUi()
     }
 
+    override fun onResume() {
+        super.onResume()
+        MonthCalendarWidget.requestUpdate(this)
+        ClockWeatherWidget.requestUpdate(this)
+    }
+
     private fun buildUi() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(AppColors.bg)

@@ -83,9 +83,11 @@ class WeeklyForecastActivity : Activity() {
     override fun onResume() {
         super.onResume()
         render()
+        MonthCalendarWidget.requestUpdate(this)
         Thread {
             val ok = WeatherRepository.refreshIfStale(applicationContext, force = false)
             runOnUiThread {
+                ClockWeatherWidget.requestUpdate(applicationContext)
                 if (isFinishing) return@runOnUiThread
                 if (ok || WeatherRepository.cachedWeekly(applicationContext) != null) render()
             }
